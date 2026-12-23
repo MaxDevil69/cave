@@ -442,5 +442,73 @@ async function start() {
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 start();
 </script>
+<script>
+document.head.insertAdjacentHTML("beforeend",
+  '<link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png">' +
+  '<link rel="manifest" href="manifest.json">' +
+  '<style>' +
+  '.logo{display:block;width:96px;height:96px;margin:0 auto;border-radius:50%}' +
+  '.box{background:#f6ead0;color:#3a1520;border-radius:14px;padding:12px;margin:10px 0;box-shadow:0 3px 8px #0004}' +
+  '.box h2{margin:0 0 8px;font-family:serif;border-bottom:2px solid #e8c77a}' +
+  '.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}' +
+  '.kpi{background:#4a0f1f;border:2px solid #e8c77a;border-radius:14px;padding:10px 4px;text-align:center;font-size:13px}' +
+  '.kpi b{display:block;font-size:28px;font-family:serif;color:#e8c77a}' +
+  '.bar{height:12px;background:#d8c8aa;border-radius:6px;overflow:hidden;margin:3px 0 10px}' +
+  '.bar div{height:100%}' +
+  '</style>');
+document.title = "Domaine de Maxime";
+$("tabs").insertAdjacentHTML("beforebegin", '<img class="logo" src="icon.png" alt="Domaine de Maxime">');
+$("tabs").appendChild(document.querySelector('[data-s="edit"]'));
+$("stats").after($("history"));
+
+const oldRender = render;
+render = function () {
+  oldRender();
+  $("history").hidden = screen !== "stats";
+};
+
+function box(name) {
+  const d = el("div", $("stats"), "", "box");
+  el("h2", d, name);
+  return d;
+}
+function bar(parent, label, value, max, color) {
+  el("div", parent, label);
+  const fillBar = el("div", el("div", parent, "", "bar"));
+  fillBar.style.width = (max ? 100 * value / max : 0) + "%";
+  fillBar.style.background = color;
+}
+
+stats = function () {
+  const s = $("stats"), all = bottles();
+  s.textContent = "";
+  const kpis = el("div", s, "", "kpis");
+  [[all.length, "en stock"], [S.bues.length, "bues"], [S.buy.length, "à racheter"]].forEach(([n, label]) => {
+    const k = el("div", kpis, "", "kpi");
+    el("b", k, String(n));
+    el("span", k, label);
+  });
+
+  const caves = box("Remplissage des caves");
+  S.caves.forEach(c => {
+    const used = c.slots.filter(Boolean).length;
+    bar(caves, c.name + " : " + used + " / " + c.slots.length, used, c.slots.length, "#7c2d3a");
+  });
+  el("div", caves, "En réserve : " + S.reserve.length);
+
+  const colors = box("Par couleur");
+  Object.keys(COLORS).forEach(k => {
+    const n = all.filter(b => b.color === k).length;
+    const tone = k === "Blanc" ? "#e3d36b" : COLORS[k];
+    bar(colors, k + " : " + n, n, all.length, tone);
+  });
+
+  const top = box("Podium Vivino");
+  const num = b => parseFloat(String(b.score).replace(",", ".")) || 0;
+  const best = all.filter(num).sort((a, b) => num(b) - num(a)).slice(0, 5);
+  if (!best.length) el("p", top, "Aucun score saisi.");
+  best.forEach((b, i) => card(top, b, (i + 1) + ". " + title(b) + " - " + b.score + "/5", "item"));
+};
+</script>
 </body>
 </html>
