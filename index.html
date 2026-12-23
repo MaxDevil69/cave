@@ -6,25 +6,34 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Ma cave</title>
 <style>
-  body { font-family: sans-serif; margin: 0; padding: 12px; background: #1d1416; color: #f4ece6; }
+  body { font-family: sans-serif; margin: 0; padding: 12px; background: #6f6560; color: #fff; }
   h1, h2 { font-size: 20px; margin: 8px 0; }
-  #grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; }
-  button, .btn { font-size: 15px; padding: 10px 14px; border-radius: 8px; border: 0; background: #7c2d3a; color: #fff; }
-  .cell { aspect-ratio: 3/4; border: 1px solid #6b4a50; border-radius: 6px; background: #2c1f22;
-          color: #a98d92; font-size: 11px; padding: 0; overflow: hidden; }
+  #grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+  button, .btn { font-size: 15px; padding: 10px 14px; border-radius: 8px; border: 0; background: #3a2529; color: #fff; }
+  .tab.on { background: #fff; color: #3a2529; font-weight: bold; }
+  .cell { aspect-ratio: 3/4; border: 4px dashed #a89d97; border-radius: 6px; background: #2c1f22;
+          font-size: 11px; padding: 0; overflow: hidden; min-width: 0; }
   .cell img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .item { display: flex; gap: 10px; align-items: center; width: 100%; margin-bottom: 6px;
-          background: #2c1f22; text-align: left; }
+          border: 4px solid; text-align: left; }
   .item img { width: 40px; height: 52px; object-fit: cover; }
-  .moving { outline: 3px solid #e6b450; }
-  dialog { width: 85%; max-width: 360px; border: 0; border-radius: 12px; background: #2c1f22; color: #f4ece6; }
+  .moving { outline: 3px dashed #00e5ff; }
+  dialog { width: 85%; max-width: 360px; border: 0; border-radius: 12px; background: #2c1f22; color: #fff; }
+  #view { width: 92%; max-width: 600px; text-align: center; }
+  #zoom { height: 58vh; overflow: auto; border: 6px solid; border-radius: 8px; }
+  #big { width: 100%; height: 100%; object-fit: contain; display: block; }
+  #big.zoomed { width: 250%; height: auto; }
   input, select, textarea { width: 100%; box-sizing: border-box; font-size: 16px; margin: 4px 0 10px; padding: 8px; }
   #preview { max-width: 100%; max-height: 220px; display: block; margin: 0 auto 8px; }
-  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 10px; }
   [hidden] { display: none !important; }
 </style>
 </head>
 <body>
+<div class="row">
+  <button id="tabView" class="tab">Visite</button>
+  <button id="tabEdit" class="tab">Saisie</button>
+</div>
 <h1>Ma cave (<span id="count">0</span>/36)</h1>
 <p id="hint"></p>
 <button id="cancel">Annuler le déplacement</button>
@@ -32,12 +41,26 @@
 
 <h2>Réserve (<span id="rcount">0</span>)</h2>
 <div id="list"></div>
-<button id="add">+ Ajouter en réserve</button>
 
-<div class="row">
-  <button id="export">Sauvegarder</button>
-  <label class="btn">Restaurer<input id="import" type="file" accept=".json" hidden></label>
+<div id="tools">
+  <button id="add">+ Ajouter en réserve</button>
+  <div class="row">
+    <button id="export">Sauvegarder</button>
+    <label class="btn">Restaurer<input id="import" type="file" accept=".json" hidden></label>
+  </div>
 </div>
+
+<dialog id="view">
+  <div id="zoom"><img id="big" alt=""></div>
+  <h2 id="vname"></h2>
+  <p id="vinfo"></p>
+  <p id="vnote"></p>
+  <div class="row">
+    <button id="prev">&lt; Préc.</button>
+    <button id="vclose">Fermer</button>
+    <button id="next">Suiv. &gt;</button>
+  </div>
+</dialog>
 
 <dialog id="dlg">
   <h2 id="title"></h2>
@@ -58,6 +81,8 @@
 
 <script>
 const $ = id => document.getElementById(id);
+const COLORS = { "Rouge": "#d0021b", "Blanc": "#ffffff", "Rosé": "#ff8fb1", "Bulles": "#e8b923", "Autre": "#000000" };
+const tint = b => COLORS[b.color] || "#000000";
 function read(key) {
   try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; }
 }
@@ -65,7 +90,7 @@ let cave = read("cave6x6");
 if (!Array.isArray(cave) || cave.length !== 36) cave = Array(36).fill(null);
 let reserve = read("reserve6x6");
 if (!Array.isArray(reserve)) reserve = [];
-let current = null, moving = null, photo = "";
+let current = null, moving = null, photo = "", editing = false, shown = 0;
 
 function persist() {
   try {
@@ -87,9 +112,14 @@ function render() {
     const c = document.createElement("button");
     c.className = "cell";
     if (moving && moving.z === "cave" && moving.i === i) c.className += " moving";
+    if (b) { c.style.borderStyle = "solid"; c.style.borderColor = tint(b); }
     if (b && b.photo) thumb(c, b);
-    else c.textContent = b ? (b.name || "Bouteille") : "+";
-    c.onclick = () => moving ? drop(i) : open("cave", i);
+    else c.textContent = b ? (b.name || "Bouteille") : (editing ? "+" : "");
+    c.onclick = () => {
+      if (!editing) { if (b) show(b); }
+      else if (moving) drop(i);
+      else open("cave", i);
+    };
     $("grid").appendChild(c);
   });
   $("list").textContent = "";
@@ -97,17 +127,51 @@ function render() {
     const c = document.createElement("button");
     c.className = "item";
     if (moving && moving.z === "res" && moving.i === i) c.className += " moving";
+    c.style.borderColor = tint(b);
     thumb(c, b);
     const t = document.createElement("span");
     t.textContent = [b.name || "Bouteille", b.year, b.color].filter(Boolean).join(" - ");
     c.appendChild(t);
-    c.onclick = () => { if (!moving) open("res", i); };
+    c.onclick = () => {
+      if (!editing) show(b);
+      else if (!moving) open("res", i);
+    };
     $("list").appendChild(c);
   });
   $("count").textContent = cave.filter(Boolean).length;
   $("rcount").textContent = reserve.length;
+  $("tools").hidden = !editing;
   $("cancel").hidden = !moving;
-  $("hint").textContent = moving ? "Touche la case de destination." : "Touche une case pour ajouter une bouteille.";
+  $("tabView").classList.toggle("on", !editing);
+  $("tabEdit").classList.toggle("on", editing);
+  $("hint").textContent = moving ? "Touche la case de destination."
+    : editing ? "Touche une case pour ajouter ou modifier." : "Touche une bouteille pour la voir en grand.";
+}
+
+const all = () => cave.filter(Boolean).concat(reserve);
+
+function show(b) {
+  shown = all().indexOf(b);
+  fill(b);
+  $("view").showModal();
+}
+
+function fill(b) {
+  $("big").classList.remove("zoomed");
+  $("big").src = b.photo || "";
+  $("zoom").hidden = !b.photo;
+  $("zoom").style.borderColor = tint(b);
+  $("vname").textContent = b.name || "Bouteille";
+  const i = cave.indexOf(b);
+  const place = i < 0 ? "Réserve" : "Rangée " + (Math.floor(i / 6) + 1) + ", colonne " + (i % 6 + 1);
+  $("vinfo").textContent = [b.year, b.color, place].filter(Boolean).join(" - ");
+  $("vnote").textContent = b.note || "";
+}
+
+function step(n) {
+  const list = all();
+  shown = (shown + n + list.length) % list.length;
+  fill(list[shown]);
 }
 
 function drop(i) {
@@ -142,14 +206,13 @@ function open(z, i) {
   $("dlg").showModal();
 }
 
-// Reduit la photo pour economiser le stockage
 $("photo").onchange = e => {
   const file = e.target.files[0];
   if (!file) return;
   const url = URL.createObjectURL(file);
   const img = new Image();
   img.onload = () => {
-    const r = Math.min(1, 500 / Math.max(img.width, img.height));
+    const r = Math.min(1, 700 / Math.max(img.width, img.height));
     const cv = document.createElement("canvas");
     cv.width = img.width * r;
     cv.height = img.height * r;
@@ -183,6 +246,12 @@ $("del").onclick = () => {
 $("close").onclick = () => $("dlg").close();
 $("add").onclick = () => { moving = null; render(); open("res", reserve.length); };
 $("cancel").onclick = () => { moving = null; render(); };
+$("tabView").onclick = () => { editing = false; moving = null; render(); };
+$("tabEdit").onclick = () => { editing = true; render(); };
+$("big").onclick = () => $("big").classList.toggle("zoomed");
+$("prev").onclick = () => step(-1);
+$("next").onclick = () => step(1);
+$("vclose").onclick = () => $("view").close();
 
 $("export").onclick = () => {
   const a = document.createElement("a");
