@@ -393,12 +393,8 @@ $("import").onchange = async e => {
 render();
 </script>
 <script>
-const vivinoUrl = text => "https://www.vivino.com/search/wines?q=" + encodeURIComponent(text.trim());
-
 $("note").insertAdjacentHTML("afterend",
   '<input id="score" type="text" inputmode="decimal" placeholder="Score Vivino (ex : 4,1)">');
-document.querySelector("#view .row").insertAdjacentHTML("beforebegin",
-  '<div class="row"><a id="vsearch" class="btn" target="_blank" rel="noopener" style="text-decoration:none">Chercher sur Vivino</a></div>');
 
 const baseOpen = open;
 open = function (z, i) {
@@ -419,7 +415,6 @@ const baseFill = fill;
 fill = function (b) {
   baseFill(b);
   if (b.score) $("vinfo").textContent += " - Vivino " + b.score + "/5";
-  $("vsearch").href = vivinoUrl((b.name || "") + " " + (b.year || ""));
 };
 </script>
 </body>
