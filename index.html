@@ -7,31 +7,40 @@
 <title>Ma cave</title>
 <style>
   body { font-family: sans-serif; margin: 0; padding: 12px; background: #1d1416; color: #f4ece6; }
-  h1 { font-size: 20px; margin: 8px 0; }
+  h1, h2 { font-size: 20px; margin: 8px 0; }
   #grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; }
+  button, .btn { font-size: 15px; padding: 10px 14px; border-radius: 8px; border: 0; background: #7c2d3a; color: #fff; }
   .cell { aspect-ratio: 3/4; border: 1px solid #6b4a50; border-radius: 6px; background: #2c1f22;
           color: #a98d92; font-size: 11px; padding: 0; overflow: hidden; }
   .cell img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .item { display: flex; gap: 10px; align-items: center; width: 100%; margin-bottom: 6px;
+          background: #2c1f22; text-align: left; }
+  .item img { width: 40px; height: 52px; object-fit: cover; }
   .moving { outline: 3px solid #e6b450; }
-  button, .btn { font-size: 15px; padding: 10px 14px; border-radius: 8px; border: 0; background: #7c2d3a; color: #fff; }
-  .cell { padding: 0; }
   dialog { width: 85%; max-width: 360px; border: 0; border-radius: 12px; background: #2c1f22; color: #f4ece6; }
   input, select, textarea { width: 100%; box-sizing: border-box; font-size: 16px; margin: 4px 0 10px; padding: 8px; }
   #preview { max-width: 100%; max-height: 220px; display: block; margin: 0 auto 8px; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  [hidden] { display: none !important; }
 </style>
 </head>
 <body>
 <h1>Ma cave (<span id="count">0</span>/36)</h1>
-<p id="hint">Touche une case pour ajouter une bouteille.</p>
+<p id="hint"></p>
+<button id="cancel">Annuler le déplacement</button>
 <div id="grid"></div>
+
+<h2>Réserve (<span id="rcount">0</span>)</h2>
+<div id="list"></div>
+<button id="add">+ Ajouter en réserve</button>
+
 <div class="row">
   <button id="export">Sauvegarder</button>
   <label class="btn">Restaurer<input id="import" type="file" accept=".json" hidden></label>
 </div>
 
 <dialog id="dlg">
-  <h1 id="title"></h1>
+  <h2 id="title"></h2>
   <img id="preview" alt="">
   <input id="photo" type="file" accept="image/*">
   <input id="name" placeholder="Nom / domaine">
@@ -39,75 +48,97 @@
   <select id="color"><option>Rouge</option><option>Blanc</option><option>Rosé</option><option>Bulles</option><option>Autre</option></select>
   <textarea id="note" placeholder="Note"></textarea>
   <div class="row">
-    <button id="save">Ranger</button>
+    <button id="save">Enregistrer</button>
     <button id="move">Déplacer</button>
+    <button id="toRes">Mettre en réserve</button>
     <button id="del">Retirer</button>
     <button id="close">Fermer</button>
   </div>
 </dialog>
 
 <script>
-const KEY = "cave6x6";
 const $ = id => document.getElementById(id);
-let cave = load();
+function read(key) {
+  try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; }
+}
+let cave = read("cave6x6");
+if (!Array.isArray(cave) || cave.length !== 36) cave = Array(36).fill(null);
+let reserve = read("reserve6x6");
+if (!Array.isArray(reserve)) reserve = [];
 let current = null, moving = null, photo = "";
 
-function load() {
-  try {
-    const d = JSON.parse(localStorage.getItem(KEY));
-    if (Array.isArray(d) && d.length === 36) return d;
-  } catch (e) {}
-  return Array(36).fill(null);
-}
-
 function persist() {
-  try { localStorage.setItem(KEY, JSON.stringify(cave)); }
-  catch (e) { alert("Sauvegarde impossible : stockage plein ou bloqué."); }
+  try {
+    localStorage.setItem("cave6x6", JSON.stringify(cave));
+    localStorage.setItem("reserve6x6", JSON.stringify(reserve));
+  } catch (e) { alert("Sauvegarde impossible : stockage plein. Fais une sauvegarde."); }
 }
 
-const label = i => "Rangée " + (Math.floor(i / 6) + 1) + ", colonne " + (i % 6 + 1);
+function thumb(parent, b) {
+  if (!b.photo) return;
+  const img = document.createElement("img");
+  img.src = b.photo;
+  parent.appendChild(img);
+}
 
 function render() {
   $("grid").textContent = "";
   cave.forEach((b, i) => {
     const c = document.createElement("button");
-    c.className = "cell" + (moving === i ? " moving" : "");
-    if (b && b.photo) {
-      const img = document.createElement("img");
-      img.src = b.photo;
-      c.appendChild(img);
-    } else {
-      c.textContent = b ? (b.name || "Bouteille") : "+";
-    }
-    c.onclick = () => tap(i);
+    c.className = "cell";
+    if (moving && moving.z === "cave" && moving.i === i) c.className += " moving";
+    if (b && b.photo) thumb(c, b);
+    else c.textContent = b ? (b.name || "Bouteille") : "+";
+    c.onclick = () => moving ? drop(i) : open("cave", i);
     $("grid").appendChild(c);
   });
+  $("list").textContent = "";
+  reserve.forEach((b, i) => {
+    const c = document.createElement("button");
+    c.className = "item";
+    if (moving && moving.z === "res" && moving.i === i) c.className += " moving";
+    thumb(c, b);
+    const t = document.createElement("span");
+    t.textContent = [b.name || "Bouteille", b.year, b.color].filter(Boolean).join(" - ");
+    c.appendChild(t);
+    c.onclick = () => { if (!moving) open("res", i); };
+    $("list").appendChild(c);
+  });
   $("count").textContent = cave.filter(Boolean).length;
-  $("hint").textContent = moving === null
-    ? "Touche une case pour ajouter une bouteille."
-    : "Touche la case de destination.";
+  $("rcount").textContent = reserve.length;
+  $("cancel").hidden = !moving;
+  $("hint").textContent = moving ? "Touche la case de destination." : "Touche une case pour ajouter une bouteille.";
 }
 
-function tap(i) {
-  if (moving !== null) {
-    [cave[moving], cave[i]] = [cave[i], cave[moving]];
-    moving = null;
-    persist();
-    render();
-    return;
+function drop(i) {
+  if (moving.z === "cave") {
+    [cave[moving.i], cave[i]] = [cave[i], cave[moving.i]];
+  } else {
+    const old = cave[i];
+    cave[i] = reserve.splice(moving.i, 1)[0];
+    if (old) reserve.push(old);
   }
-  current = i;
-  const b = cave[i] || {};
-  photo = b.photo || "";
-  $("title").textContent = label(i);
+  moving = null;
+  persist(); render();
+}
+
+function open(z, i) {
+  current = { z, i };
+  const b = (z === "cave" ? cave[i] : reserve[i]) || null;
+  photo = b ? b.photo : "";
+  $("title").textContent = z === "cave"
+    ? "Rangée " + (Math.floor(i / 6) + 1) + ", colonne " + (i % 6 + 1)
+    : "Réserve";
   $("preview").src = photo;
   $("preview").hidden = !photo;
   $("photo").value = "";
-  $("name").value = b.name || "";
-  $("year").value = b.year || "";
-  $("color").value = b.color || "Rouge";
-  $("note").value = b.note || "";
-  $("move").hidden = $("del").hidden = !cave[i];
+  $("name").value = b ? b.name : "";
+  $("year").value = b ? b.year : "";
+  $("color").value = b ? b.color : "Rouge";
+  $("note").value = b ? b.note : "";
+  $("move").hidden = $("del").hidden = !b;
+  $("move").textContent = z === "res" ? "Ranger en cave" : "Déplacer";
+  $("toRes").hidden = !b || z === "res";
   $("dlg").showModal();
 }
 
@@ -132,30 +163,41 @@ $("photo").onchange = e => {
 };
 
 $("save").onclick = () => {
-  cave[current] = { photo, name: $("name").value, year: $("year").value,
-                    color: $("color").value, note: $("note").value };
+  const b = { photo, name: $("name").value, year: $("year").value,
+              color: $("color").value, note: $("note").value };
+  (current.z === "cave" ? cave : reserve)[current.i] = b;
   persist(); render(); $("dlg").close();
 };
 $("move").onclick = () => { moving = current; $("dlg").close(); render(); };
+$("toRes").onclick = () => {
+  reserve.push(cave[current.i]);
+  cave[current.i] = null;
+  persist(); render(); $("dlg").close();
+};
 $("del").onclick = () => {
   if (!confirm("Retirer cette bouteille ?")) return;
-  cave[current] = null;
+  if (current.z === "cave") cave[current.i] = null;
+  else reserve.splice(current.i, 1);
   persist(); render(); $("dlg").close();
 };
 $("close").onclick = () => $("dlg").close();
+$("add").onclick = () => { moving = null; render(); open("res", reserve.length); };
+$("cancel").onclick = () => { moving = null; render(); };
 
 $("export").onclick = () => {
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(cave)], { type: "application/json" }));
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ cave, reserve })], { type: "application/json" }));
   a.download = "ma-cave.json";
   a.click();
 };
 $("import").onchange = async e => {
   try {
     const d = JSON.parse(await e.target.files[0].text());
-    if (!Array.isArray(d) || d.length !== 36) throw new Error();
+    const c = Array.isArray(d) ? d : d.cave;
+    if (!Array.isArray(c) || c.length !== 36) throw new Error();
     if (!confirm("Remplacer la cave actuelle ?")) return;
-    cave = d; persist(); render();
+    cave = c; reserve = d.reserve || []; moving = null;
+    persist(); render();
   } catch (err) { alert("Fichier non valide."); }
   e.target.value = "";
 };
