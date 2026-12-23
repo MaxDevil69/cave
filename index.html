@@ -274,5 +274,123 @@ $("import").onchange = async e => {
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 render();
 </script>
+<script>
+let bues = read("bues6x6");
+if (!Array.isArray(bues)) bues = [];
+
+document.querySelector("h1").insertAdjacentHTML("beforebegin",
+  '<button id="warn" style="width:100%;margin-top:10px;background:#b35c00">Sauvegarde ancienne : touche ici pour sauvegarder</button>');
+$("tools").insertAdjacentHTML("beforebegin",
+  '<div id="history"><h2>Bouteilles bues (<span id="bcount">0</span>)</h2><div id="blist"></div></div>');
+document.querySelector("#view .row").insertAdjacentHTML("beforeend", '<button id="drinkBtn">Bue</button>');
+document.body.insertAdjacentHTML("beforeend",
+  '<dialog id="drink"><h2>Bouteille bue</h2><input id="ddate" type="date">' +
+  '<select id="drate"><option value="">Note sur 5</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select>' +
+  '<textarea id="dcom" placeholder="Commentaire"></textarea>' +
+  '<div class="row"><button id="dok">Valider</button><button id="dno">Annuler</button></div></dialog>');
+
+const baseRender = render;
+render = function () {
+  baseRender();
+  $("history").hidden = editing;
+  $("bcount").textContent = bues.length;
+  $("blist").textContent = "";
+  bues.forEach((b, i) => {
+    const c = document.createElement("button");
+    c.className = "item";
+    c.style.borderColor = tint(b);
+    thumb(c, b);
+    const t = document.createElement("span");
+    const date = b.date ? b.date.split("-").reverse().join("/") : "";
+    t.textContent = [b.name || "Bouteille", b.year, date, b.rating ? b.rating + "/5" : "", b.comment].filter(Boolean).join(" - ");
+    c.appendChild(t);
+    c.onclick = () => undrink(i);
+    $("blist").appendChild(c);
+  });
+  const last = Number(localStorage.getItem("lastExport")) || 0;
+  const hasData = all().length + bues.length > 0;
+  $("warn").hidden = !hasData || Date.now() - last < 30 * 86400000;
+};
+
+function saveBues(list) {
+  try { localStorage.setItem("bues6x6", JSON.stringify(list)); bues = list; return true; }
+  catch (e) { alert("Stockage plein : rien n'a été modifié."); return false; }
+}
+
+// Miniature pour que l'historique prenne peu de place
+function shrink(src) {
+  return new Promise(done => {
+    if (!src) return done("");
+    const img = new Image();
+    img.onload = () => {
+      const r = Math.min(1, 200 / Math.max(img.width, img.height));
+      const cv = document.createElement("canvas");
+      cv.width = img.width * r;
+      cv.height = img.height * r;
+      cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+      done(cv.toDataURL("image/jpeg", 0.7));
+    };
+    img.onerror = () => done(src);
+    img.src = src;
+  });
+}
+
+function undrink(i) {
+  if (!confirm("Erreur de saisie ? Remettre cette bouteille en réserve ?")) return;
+  const { date, rating, comment, ...bottle } = bues[i];
+  if (!saveBues(bues.filter((x, j) => j !== i))) return;
+  reserve.push(bottle);
+  persist(); render();
+}
+
+$("drinkBtn").onclick = () => {
+  const d = new Date();
+  $("ddate").value = new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  $("drate").value = "";
+  $("dcom").value = "";
+  $("dok").disabled = false;
+  $("drink").showModal();
+};
+$("dno").onclick = () => $("drink").close();
+$("dok").onclick = async () => {
+  $("dok").disabled = true;
+  const b = all()[shown];
+  const entry = { ...b, photo: await shrink(b.photo), date: $("ddate").value,
+                  rating: $("drate").value, comment: $("dcom").value };
+  if (saveBues([entry, ...bues])) {
+    const i = cave.indexOf(b);
+    if (i >= 0) cave[i] = null;
+    else reserve.splice(reserve.indexOf(b), 1);
+    persist(); render();
+    $("view").close();
+  }
+  $("drink").close();
+};
+
+$("export").onclick = () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ cave, reserve, bues })], { type: "application/json" }));
+  a.download = "ma-cave.json";
+  a.click();
+  localStorage.setItem("lastExport", Date.now());
+  render();
+};
+$("warn").onclick = () => $("export").onclick();
+
+$("import").onchange = async e => {
+  try {
+    const d = JSON.parse(await e.target.files[0].text());
+    const c = Array.isArray(d) ? d : d.cave;
+    if (!Array.isArray(c) || c.length !== 36) throw new Error();
+    if (!confirm("Remplacer la cave actuelle ?")) return;
+    if (!saveBues(d.bues || [])) return;
+    cave = c; reserve = d.reserve || []; moving = null;
+    persist(); render();
+  } catch (err) { alert("Fichier non valide."); }
+  e.target.value = "";
+};
+
+render();
+</script>
 </body>
 </html>
