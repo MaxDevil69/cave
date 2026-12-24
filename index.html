@@ -53,14 +53,17 @@
 
 <div id="main">
   <select id="caves"></select>
-  <div id="filters">
-    <input id="q" type="search" placeholder="Chercher : nom, région, millésime">
-    <div class="row" style="flex-wrap:nowrap">
-      <select id="fcolor"><option value="">Couleur</option></select>
-      <select id="ffood"><option value="">Plat</option></select>
-    </div>
-    <label><input id="fnow" type="checkbox"> À boire maintenant</label>
-    <label><input id="ftop" type="checkbox"> Excellence</label>
+    <div id="filters">
+    <details style="margin:4px 0">
+      <summary class="btn" style="display:inline-block;font-size:13px;padding:6px 10px;cursor:pointer">Filtres</summary>
+      <input id="q" type="search" placeholder="Chercher : nom, région, millésime">
+      <div class="row" style="flex-wrap:nowrap">
+        <select id="fcolor"><option value="">Couleur</option></select>
+        <select id="ffood"><option value="">Plat</option></select>
+      </div>
+      <label><input id="fnow" type="checkbox"> À boire maintenant</label>
+      <label><input id="ftop" type="checkbox"> Excellence</label>
+    </details>
     <div class="row"><button id="random">Choisir au hasard</button></div>
   </div>
   <div class="row" id="caveTools">
