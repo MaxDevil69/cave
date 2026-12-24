@@ -20,4 +20,547 @@
   #grid { display: grid; gap: 4px; }
   .cell { position: relative; aspect-ratio: 3/4; border: 3px dashed #a89d97; border-radius: 6px; background: #2c1f22;
           font-size: 10px; padding: 0; overflow: hidden; min-width: 0; }
-  .cell img { width: 100%; height: 100%; object-fit: cover;
+  .cell img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .item { display: flex; gap: 10px; align-items: center; width: 100%; margin-bottom: 6px; border: 3px solid; text-align: left; }
+  .item img { width: 40px; height: 52px; object-fit: cover; }
+  .dim { opacity: .2; }
+  .moving { outline: 3px dashed #00e5ff; }
+  .star { color: #ffd23f; text-shadow: 0 0 3px #000; font-size: 18px; }
+  .cell .star { position: absolute; top: 0; right: 2px; }
+  .dot { position: absolute; bottom: 2px; left: 2px; width: 10px; height: 10px; border: 1px solid #fff; border-radius: 50%; }
+  dialog { width: 85%; max-width: 380px; border: 0; border-radius: 12px; background: #2c1f22; color: #fff; }
+  #view { width: 92%; max-width: 600px; text-align: center; }
+  #zoom { height: 50vh; overflow: auto; border: 6px solid; border-radius: 8px; }
+  #big { width: 100%; height: 100%; object-fit: contain; display: block; }
+  #big.zoomed { width: 250%; height: auto; }
+  #preview { max-width: 100%; max-height: 180px; display: block; margin: 0 auto 8px; }
+  .box { background: #f6ead0; color: #3a1520; border-radius: 14px; padding: 12px; margin: 10px 0; }
+  .box h2 { margin: 0 0 8px; font-family: serif; border-bottom: 2px solid #e8c77a; }
+  .bar { height: 12px; background: #d8c8aa; border-radius: 6px; overflow: hidden; margin: 3px 0 10px; }
+  .bar div { height: 100%; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<img class="logo" src="icon.png" alt="Domaine de Maxime">
+<div class="row" id="tabs">
+  <button data-s="view">Visite</button>
+  <button data-s="buy">À racheter</button>
+  <button data-s="stats">Bilan</button>
+  <button data-s="edit">Saisie</button>
+</div>
+<button id="warn" style="width:100%;background:#b35c00">Sauvegarde ancienne : touche ici</button>
+
+<div id="main">
+  <select id="caves"></select>
+  <div id="filters">
+    <input id="q" type="search" placeholder="Chercher : nom, région, millésime">
+    <div class="row" style="flex-wrap:nowrap">
+      <select id="fcolor"><option value="">Couleur</option></select>
+      <select id="ffood"><option value="">Plat</option></select>
+    </div>
+    <label><input id="fnow" type="checkbox"> À boire maintenant</label>
+    <label><input id="ftop" type="checkbox"> Excellence</label>
+    <div class="row"><button id="random">Choisir au hasard</button></div>
+  </div>
+  <div class="row" id="caveTools">
+    <button id="newCave">Nouvelle cave</button>
+    <button id="editCave">Renommer / taille</button>
+    <button id="delCave">Supprimer</button>
+  </div>
+  <p id="hint"></p>
+  <button id="cancel">Annuler le déplacement</button>
+  <div id="grid"></div>
+  <h2>Réserve de cette cave</h2>
+  <div id="list"></div>
+  <div id="editTools">
+    <button id="add">+ Ajouter en réserve</button>
+    <div class="row">
+      <button id="export">Sauvegarder</button>
+      <label class="btn">Restaurer<input id="import" type="file" accept=".json" hidden></label>
+    </div>
+  </div>
+</div>
+<div id="buy"></div>
+<div id="stats"></div>
+
+<dialog id="view">
+  <div id="zoom"><img id="big" alt=""></div>
+  <h2 id="vname"></h2>
+  <p id="vinfo"></p>
+  <p id="vnote"></p>
+  <div class="row">
+    <button id="prev">&lt; Préc.</button>
+    <button id="drinkBtn">Bue</button>
+    <button id="vclose">Fermer</button>
+    <button id="next">Suiv. &gt;</button>
+  </div>
+</dialog>
+
+<dialog id="dlg">
+  <h2 id="title"></h2>
+  <img id="preview" alt="">
+  <input id="photo" type="file" accept="image/*">
+  <input id="name" placeholder="Nom / domaine">
+  <input id="year" type="number" placeholder="Millésime">
+  <select id="color"></select>
+  <textarea id="note" placeholder="Note (région, cépage...)"></textarea>
+  <input id="score" inputmode="decimal" placeholder="Score Vivino (ex : 4,1)">
+  <div class="row" style="flex-wrap:nowrap">
+    <input id="from" type="number" placeholder="Boire dès (année)">
+    <input id="to" type="number" placeholder="Jusqu'à (année)">
+  </div>
+  <p>Accords :</p>
+  <div id="foods" class="row"></div>
+  <p><label><input id="excel" type="checkbox"> Vin d'excellence</label></p>
+  <label>Exemplaires<input id="qty" type="number" min="1" max="50"></label>
+  <div class="row">
+    <button id="save">Enregistrer</button>
+    <button id="move">Déplacer</button>
+    <button id="toRes">Mettre en réserve</button>
+    <button id="del">Retirer</button>
+    <button id="close">Fermer</button>
+  </div>
+</dialog>
+
+<dialog id="drink">
+  <h2>Bouteille bue</h2>
+  <input id="ddate" type="date">
+  <select id="drate"><option value="">Note sur 5</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select>
+  <textarea id="dcom" placeholder="Commentaire"></textarea>
+  <label><input id="dbuy" type="checkbox"> À racheter</label>
+  <div class="row"><button id="dok">Valider</button><button id="dno">Annuler</button></div>
+</dialog>
+
+<dialog id="cdlg">
+  <h2>Cave</h2>
+  <input id="cname" placeholder="Nom de la cave">
+  <label>Rangées (1 à 12)<input id="crows" type="number" min="1" max="12"></label>
+  <label>Colonnes (1 à 12)<input id="ccols" type="number" min="1" max="12"></label>
+  <div class="row"><button id="cok">Valider</button><button id="cno">Annuler</button></div>
+</dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+const COLORS = { "Rouge": "#d0021b", "Blanc": "#ffffff", "Rosé": "#ff8fb1", "Bulles": "#e8b923", "Autre": "#000000" };
+const FOODS = ["Apéritif", "Viande rouge", "Viande blanche", "Poisson", "Fromage", "Dessert"];
+const NOW = new Date().getFullYear();
+let S, screen = "view", current, moving = null, photo = "", shownB, caveEdit = null;
+
+function el(tag, parent, text, cls) {
+  const e = document.createElement(tag);
+  if (text) e.textContent = text;
+  if (cls) e.className = cls;
+  parent.appendChild(e);
+  return e;
+}
+Object.keys(COLORS).forEach(k => { el("option", $("color"), k); el("option", $("fcolor"), k); });
+FOODS.forEach(f => {
+  el("option", $("ffood"), f);
+  const label = el("label", $("foods"));
+  const box = el("input", label);
+  box.type = "checkbox";
+  box.value = f;
+  label.append(" " + f);
+});
+
+const newCave = (name, rows, cols) => ({ name, rows, cols, slots: Array(rows * cols).fill(null), reserve: [] });
+const cave = () => S.caves[S.active];
+const inCave = c => c.slots.filter(Boolean).concat(c.reserve);
+const allBottles = () => S.caves.flatMap(inCave);
+const listOf = r => r.res ? S.caves[r.c].reserve : S.caves[r.c].slots;
+const title = b => [b.name || "Bouteille", b.year].filter(Boolean).join(" ");
+const place = (c, i) => "Rangée " + (Math.floor(i / c.cols) + 1) + ", colonne " + (i % c.cols + 1);
+const num = v => parseFloat(String(v || "").replace(",", ".")) || 0;
+
+// Fenetre de degustation
+function status(b) {
+  const from = num(b.from), to = num(b.to);
+  if (!from && !to) return "";
+  if (from && NOW < from) return "wait";
+  if (to && NOW > to) return "late";
+  if (to && to - NOW <= 1) return "soon";
+  return "ok";
+}
+const STATUS = { wait: "à garder", ok: "à boire", soon: "à boire vite", late: "fenêtre dépassée" };
+
+function match(b) {
+  if (screen !== "view") return true;
+  const q = $("q").value.trim().toLowerCase();
+  return (!q || [b.name, b.year, b.note].join(" ").toLowerCase().includes(q))
+    && (!$("fcolor").value || b.color === $("fcolor").value)
+    && (!$("ffood").value || (b.foods || []).includes($("ffood").value))
+    && (!$("fnow").checked || ["ok", "soon", "late"].includes(status(b)))
+    && (!$("ftop").checked || b.top);
+}
+const visible = () => inCave(cave()).filter(match);
+
+// Stockage
+const dbp = new Promise((ok, ko) => {
+  const r = indexedDB.open("macave", 1);
+  r.onupgradeneeded = () => r.result.createObjectStore("s");
+  r.onsuccess = () => ok(r.result);
+  r.onerror = () => ko(r.error);
+});
+async function idb(mode, value) {
+  const d = await dbp;
+  return new Promise((ok, ko) => {
+    const t = d.transaction("s", mode);
+    const s = t.objectStore("s");
+    const r = mode === "readonly" ? s.get("state") : s.put(value, "state");
+    t.oncomplete = () => ok(r.result);
+    t.onerror = t.onabort = () => ko(t.error);
+  });
+}
+function commit() {
+  idb("readwrite", S).catch(() => alert("Enregistrement impossible. Fais une sauvegarde."));
+  render();
+}
+
+// Accepte les donnees et sauvegardes de toutes les versions precedentes
+function convert(d) {
+  if (!d || !d.caves) {
+    const slots = Array.isArray(d) ? d : d && d.cave;
+    const c = newCave("Ma cave", 6, 6);
+    if (slots && slots.length === 36) c.slots = slots;
+    else if (d && !d.reserve && !d.bues) throw new Error("format");
+    d = { caves: [c], active: 0, reserve: (d && d.reserve) || [], bues: (d && d.bues) || [] };
+  }
+  d.caves.forEach(c => c.reserve = c.reserve || []);
+  if (d.reserve) { d.caves[0].reserve.push(...d.reserve); delete d.reserve; }
+  d.bues = d.bues || [];
+  d.buy = d.buy || [];
+  return d;
+}
+
+function card(parent, b, text, cls) {
+  const c = el("button", parent, "", cls);
+  c.style.borderColor = COLORS[b.color] || "#000";
+  c.style.borderStyle = "solid";
+  if (b.photo) el("img", c).src = b.photo;
+  if (text) el("span", c, text);
+  if (b.top) el("span", c, "\u2605", "star");
+  const s = status(b);
+  if (cls === "cell" && (s === "soon" || s === "late"))
+    el("span", c, "", "dot").style.background = s === "late" ? "#d0021b" : "#ff9500";
+  return c;
+}
+
+function render() {
+  document.querySelectorAll("#tabs button").forEach(t => t.classList.toggle("on", t.dataset.s === screen));
+  const edit = screen === "edit";
+  $("main").hidden = !(edit || screen === "view");
+  $("buy").hidden = screen !== "buy";
+  $("stats").hidden = screen !== "stats";
+  $("filters").hidden = edit;
+  $("caveTools").hidden = $("editTools").hidden = !edit;
+  $("cancel").hidden = !moving;
+  $("hint").textContent = moving ? "Choisis la case de destination (tu peux changer de cave)."
+    : edit ? "Touche une case pour ajouter ou modifier." : "Touche une bouteille pour la voir.";
+  const last = Number(localStorage.getItem("lastExport")) || 0;
+  $("warn").hidden = allBottles().length + S.bues.length === 0 || Date.now() - last < 30 * 86400000;
+
+  $("caves").textContent = "";
+  S.caves.forEach((c, i) => el("option", $("caves"), c.name).value = i);
+  $("caves").value = S.active;
+
+  const g = $("grid");
+  g.textContent = "";
+  g.style.gridTemplateColumns = "repeat(" + cave().cols + ", 1fr)";
+  cave().slots.forEach((b, i) => {
+    const c = b ? card(g, b, b.photo ? "" : title(b), "cell") : el("button", g, edit ? "+" : "", "cell");
+    if (b && !match(b)) c.classList.add("dim");
+    if (moving && !moving.res && moving.c === S.active && moving.i === i) c.classList.add("moving");
+    c.onclick = () => {
+      if (!edit) { if (b && match(b)) show(b); }
+      else if (moving) drop(i);
+      else open({ c: S.active, res: false, i });
+    };
+  });
+
+  $("list").textContent = "";
+  cave().reserve.forEach((b, i) => {
+    if (!match(b)) return;
+    card($("list"), b, title(b), "item").onclick = () => {
+      if (!edit) show(b);
+      else if (!moving) open({ c: S.active, res: true, i });
+    };
+  });
+
+  buyPage();
+  statsPage();
+}
+
+function buyPage() {
+  const p = $("buy");
+  p.textContent = "";
+  el("h2", p, "À racheter");
+  if (!S.buy.length) el("p", p, "Rien à racheter.");
+  S.buy.forEach((b, i) => {
+    card(p, b, title(b) + (b.score ? " - Vivino " + b.score : ""), "item");
+    const row = el("div", p, "", "row");
+    el("button", row, "Racheté").onclick = () => { cave().reserve.push(S.buy.splice(i, 1)[0]); commit(); };
+    el("button", row, "Retirer").onclick = () => { S.buy.splice(i, 1); commit(); };
+  });
+}
+
+function box(name) {
+  const d = el("div", $("stats"), "", "box");
+  el("h2", d, name);
+  return d;
+}
+function bar(parent, label, value, max, color) {
+  el("div", parent, label);
+  const f = el("div", el("div", parent, "", "bar"));
+  f.style.width = (max ? 100 * value / max : 0) + "%";
+  f.style.background = color;
+}
+function statsPage() {
+  $("stats").textContent = "";
+  const all = allBottles();
+  const top = box("En bref");
+  el("p", top, all.length + " en stock - " + S.bues.length + " bues - " + S.buy.length + " à racheter");
+
+  const fillBox = box("Remplissage des caves");
+  S.caves.forEach(c => {
+    const used = c.slots.filter(Boolean).length;
+    bar(fillBox, c.name + " : " + used + " / " + c.slots.length + " (+" + c.reserve.length + " en réserve)",
+        used, c.slots.length, "#7c2d3a");
+  });
+
+  const colors = box("Par couleur");
+  Object.keys(COLORS).forEach(k => {
+    const n = all.filter(b => b.color === k).length;
+    bar(colors, k + " : " + n, n, all.length, k === "Blanc" ? "#e3d36b" : COLORS[k]);
+  });
+
+  const urgent = box("À ouvrir en priorité");
+  const list = all.filter(b => ["soon", "late"].includes(status(b))).sort((a, b) => num(a.to) - num(b.to));
+  if (!list.length) el("p", urgent, "Rien d'urgent.");
+  list.forEach(b => card(urgent, b, title(b) + " - " + STATUS[status(b)] + " (" + b.to + ")", "item"));
+
+  const podium = box("Podium Vivino");
+  const best = all.filter(b => num(b.score)).sort((a, b) => num(b.score) - num(a.score)).slice(0, 5);
+  if (!best.length) el("p", podium, "Aucun score saisi.");
+  best.forEach((b, i) => card(podium, b, (i + 1) + ". " + title(b) + " - " + b.score + "/5", "item"));
+
+  const history = box("Bouteilles bues (toutes les caves)");
+  S.bues.forEach((b, i) => {
+    const date = b.date ? b.date.split("-").reverse().join("/") : "";
+    const text = [title(b), date, b.rating ? b.rating + "/5" : "", b.comment].filter(Boolean).join(" - ");
+    card(history, b, text, "item").onclick = () => {
+      if (!confirm("Erreur ? Remettre cette bouteille en réserve ?")) return;
+      const { date, rating, comment, ...bottle } = S.bues.splice(i, 1)[0];
+      cave().reserve.push(bottle);
+      commit();
+    };
+  });
+}
+
+function show(b) { fill(b); $("view").showModal(); }
+function fill(b) {
+  shownB = b;
+  const i = cave().slots.indexOf(b);
+  $("big").classList.remove("zoomed");
+  $("big").src = b.photo || "";
+  $("zoom").hidden = !b.photo;
+  $("zoom").style.borderColor = COLORS[b.color] || "#000";
+  $("vname").textContent = b.name || "Bouteille";
+  if (b.top) el("span", $("vname"), " \u2605", "star");
+  const window_ = status(b) ? STATUS[status(b)] + " (" + (b.from || "?") + " - " + (b.to || "?") + ")" : "";
+  $("vinfo").textContent = [b.year, b.color, i < 0 ? "Réserve" : place(cave(), i),
+    b.score ? "Vivino " + b.score + "/5" : "", window_].filter(Boolean).join(" - ");
+  $("vnote").textContent = [b.note, (b.foods || []).join(", ")].filter(Boolean).join(" | ");
+}
+function step(n) {
+  const l = visible();
+  fill(l[(l.indexOf(shownB) + n + l.length) % l.length]);
+}
+
+function drop(i) {
+  const from = listOf(moving), to = cave().slots, target = to[i];
+  if (moving.res) {
+    to[i] = from.splice(moving.i, 1)[0];
+    if (target) from.push(target);
+  } else {
+    to[i] = from[moving.i];
+    from[moving.i] = target;
+  }
+  moving = null;
+  commit();
+}
+
+function open(ref) {
+  current = ref;
+  const old = listOf(ref)[ref.i], b = old || {};
+  photo = b.photo || "";
+  $("title").textContent = ref.res ? "Réserve" : place(S.caves[ref.c], ref.i);
+  $("preview").src = photo;
+  $("preview").hidden = !photo;
+  $("photo").value = "";
+  for (const f of ["name", "year", "note", "score", "from", "to"]) $(f).value = b[f] || "";
+  $("color").value = b.color || "Rouge";
+  $("excel").checked = !!b.top;
+  $("qty").value = 1;
+  document.querySelectorAll("#foods input").forEach(x => x.checked = (b.foods || []).includes(x.value));
+  $("move").hidden = $("del").hidden = !old;
+  $("toRes").hidden = !old || ref.res;
+  $("dlg").showModal();
+}
+function take() {
+  const l = listOf(current);
+  if (current.res) return l.splice(current.i, 1)[0];
+  const b = l[current.i];
+  l[current.i] = null;
+  return b;
+}
+
+$("photo").onchange = e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => {
+    const r = Math.min(1, 900 / Math.max(img.width, img.height));
+    const cv = document.createElement("canvas");
+    cv.width = img.width * r;
+    cv.height = img.height * r;
+    cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+    photo = cv.toDataURL("image/jpeg", 0.75);
+    $("preview").src = photo;
+    $("preview").hidden = false;
+    URL.revokeObjectURL(url);
+  };
+  img.src = url;
+};
+$("save").onclick = () => {
+  const b = { photo, color: $("color").value, top: $("excel").checked,
+              foods: [...document.querySelectorAll("#foods input:checked")].map(x => x.value) };
+  for (const f of ["name", "year", "note", "score", "from", "to"]) b[f] = $(f).value.trim();
+  const c = S.caves[current.c];
+  listOf(current)[current.i] = b;
+  const qty = Math.min(50, Math.max(1, parseInt($("qty").value, 10) || 1));
+  for (let n = 1; n < qty; n++) {
+    const free = current.res ? -1 : c.slots.findIndex(x => !x);
+    if (free >= 0) c.slots[free] = { ...b };
+    else c.reserve.push({ ...b });
+  }
+  $("dlg").close(); commit();
+};
+$("move").onclick = () => { moving = current; $("dlg").close(); render(); };
+$("toRes").onclick = () => { S.caves[current.c].reserve.push(take()); $("dlg").close(); commit(); };
+$("del").onclick = () => {
+  if (!confirm("Retirer cette bouteille ?")) return;
+  take(); $("dlg").close(); commit();
+};
+$("close").onclick = () => $("dlg").close();
+$("add").onclick = () => { moving = null; render(); open({ c: S.active, res: true, i: cave().reserve.length }); };
+$("cancel").onclick = () => { moving = null; render(); };
+
+["q", "fcolor", "ffood", "fnow", "ftop"].forEach(id => $(id).oninput = render);
+$("random").onclick = () => {
+  const l = visible();
+  if (!l.length) return alert("Aucune bouteille ne correspond.");
+  show(l[Math.floor(Math.random() * l.length)]);
+};
+$("big").onclick = () => $("big").classList.toggle("zoomed");
+$("prev").onclick = () => step(-1);
+$("next").onclick = () => step(1);
+$("vclose").onclick = () => $("view").close();
+$("drinkBtn").onclick = () => {
+  const d = new Date();
+  $("ddate").value = new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  $("drate").value = $("dcom").value = "";
+  $("dbuy").checked = false;
+  $("drink").showModal();
+};
+$("dno").onclick = () => $("drink").close();
+$("dok").onclick = () => {
+  const c = cave(), i = c.slots.indexOf(shownB);
+  if (i >= 0) c.slots[i] = null;
+  else c.reserve.splice(c.reserve.indexOf(shownB), 1);
+  S.bues.unshift({ ...shownB, date: $("ddate").value, rating: $("drate").value, comment: $("dcom").value });
+  if ($("dbuy").checked) S.buy.push({ ...shownB });
+  $("drink").close(); $("view").close(); commit();
+};
+
+$("caves").onchange = () => { S.active = Number($("caves").value); commit(); };
+function caveForm(index) {
+  caveEdit = index;
+  const c = index === null ? { name: "", rows: 6, cols: 6 } : S.caves[index];
+  $("cname").value = c.name;
+  $("crows").value = c.rows;
+  $("ccols").value = c.cols;
+  $("cdlg").showModal();
+}
+$("newCave").onclick = () => caveForm(null);
+$("editCave").onclick = () => caveForm(S.active);
+$("cno").onclick = () => $("cdlg").close();
+$("cok").onclick = () => {
+  const limit = v => Math.min(12, Math.max(1, Math.round(Number(v)) || 6));
+  const next = newCave($("cname").value.trim() || "Cave " + (S.caves.length + 1),
+                       limit($("crows").value), limit($("ccols").value));
+  if (caveEdit === null) S.active = S.caves.push(next) - 1;
+  else {
+    const prev = S.caves[caveEdit];
+    next.reserve = prev.reserve;
+    prev.slots.forEach((b, i) => {
+      if (!b) return;
+      const r = Math.floor(i / prev.cols), c = i % prev.cols;
+      if (r < next.rows && c < next.cols) next.slots[r * next.cols + c] = b;
+      else next.reserve.push(b);
+    });
+    S.caves[caveEdit] = next;
+  }
+  moving = null;
+  $("cdlg").close(); commit();
+};
+$("delCave").onclick = () => {
+  if (S.caves.length === 1) return alert("Il faut garder au moins une cave.");
+  if (!confirm("Supprimer " + cave().name + " ? Ses bouteilles iront dans la réserve d'une autre cave.")) return;
+  const [gone] = S.caves.splice(S.active, 1);
+  S.active = 0; moving = null;
+  cave().reserve.push(...inCave(gone));
+  commit();
+};
+
+$("export").onclick = () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], { type: "application/json" }));
+  a.download = "ma-cave.json";
+  a.click();
+  localStorage.setItem("lastExport", Date.now());
+  render();
+};
+$("warn").onclick = () => $("export").onclick();
+$("import").onchange = async e => {
+  try {
+    const data = convert(JSON.parse(await e.target.files[0].text()));
+    if (confirm("Remplacer toutes les données actuelles ?")) { S = data; moving = null; commit(); }
+  } catch (err) { alert("Fichier non valide."); }
+  e.target.value = "";
+};
+document.querySelectorAll("#tabs button").forEach(t => t.onclick = () => {
+  screen = t.dataset.s;
+  if (screen !== "edit") moving = null;
+  render();
+});
+
+function old(key) {
+  try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; }
+}
+async function start() {
+  try {
+    let data = await idb("readonly");
+    if (!data && (old("cave6x6") || old("reserve6x6") || old("bues6x6")))
+      data = { cave: old("cave6x6"), reserve: old("reserve6x6"), bues: old("bues6x6") };
+    S = convert(data || null);
+    commit();
+  } catch (e) { document.body.textContent = "Impossible de lire ta cave (" + e + "). Ferme et rouvre l'app."; }
+}
+
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+start();
+</script>
+</body>
+</html>
