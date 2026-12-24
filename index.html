@@ -510,5 +510,110 @@ stats = function () {
   best.forEach((b, i) => card(top, b, (i + 1) + ". " + title(b) + " - " + b.score + "/5", "item"));
 };
 </script>
+<script>
+let everywhere = false;
+
+// Une reserve par cave
+function bind() {
+  S.caves.forEach(c => c.reserve = c.reserve || []);
+  const d = Object.getOwnPropertyDescriptor(S, "reserve");
+  if (d && d.get) return;
+  if (d) { S.caves[0].reserve.push(...d.value); delete S.reserve; }
+  const data = S;
+  Object.defineProperty(data, "reserve", {
+    configurable: true,
+    get: () => everywhere ? data.caves.flatMap(c => c.reserve) : data.caves[data.active].reserve
+  });
+}
+
+document.head.insertAdjacentHTML("beforeend",
+  '<style>.cell{position:relative}.star{color:#ffd23f;text-shadow:0 0 3px #000;font-size:20px}' +
+  '.cell .star{position:absolute;top:0;right:2px}</style>');
+$("grid").insertAdjacentHTML("beforebegin",
+  '<div class="row"><button id="random">Choisir au hasard</button></div>');
+$("score").insertAdjacentHTML("afterend",
+  '<p><label><input id="excel" type="checkbox"> Vin d\'excellence</label></p>' +
+  '<label>Exemplaires<input id="qty" type="number" min="1" max="50" value="1"></label>');
+
+function addStar(parent) {
+  el("span", parent, "\u2605", "star");
+}
+
+const prevRender = render;
+render = function () {
+  bind();
+  prevRender();
+  $("random").parentElement.hidden = screen !== "view";
+  if (screen !== "view") return;
+  cave().slots.forEach((b, i) => { if (b && b.top) addStar($("grid").children[i]); });
+  S.reserve.forEach((b, i) => { if (b.top) addStar($("list").children[i]); });
+};
+
+const prevStats = stats;
+stats = function () {
+  everywhere = true;
+  try { prevStats(); } finally { everywhere = false; }
+};
+
+const prevFill = fill;
+fill = function (b) {
+  prevFill(b);
+  if (b.top) addStar($("vname"));
+};
+
+$("random").onclick = () => {
+  const list = visible();
+  if (!list.length) return alert("Aucune bouteille dans cette cave.");
+  show(list[Math.floor(Math.random() * list.length)]);
+};
+
+const prevOpen = open;
+open = function (c, i) {
+  prevOpen(c, i);
+  const b = listOf(c)[i];
+  $("excel").checked = !!(b && b.top);
+  $("qty").value = 1;
+};
+
+const prevSave = $("save").onclick;
+$("save").onclick = () => {
+  const { c, i } = current;
+  const top = $("excel").checked;
+  const qty = Math.min(50, Math.max(1, parseInt($("qty").value, 10) || 1));
+  prevSave();
+  const b = listOf(c)[i];
+  b.top = top;
+  for (let n = 1; n < qty; n++) {
+    const free = c === null ? -1 : S.caves[c].slots.findIndex(x => !x);
+    if (free >= 0) S.caves[c].slots[free] = { ...b };
+    else S.reserve.push({ ...b });
+  }
+  commit();
+};
+
+const prevCaveChange = $("caves").onchange;
+$("caves").onchange = () => {
+  if (moving && moving.c === null) moving = null;
+  prevCaveChange();
+};
+
+const prevCaveOk = $("cok").onclick;
+$("cok").onclick = () => {
+  const editing = caveEdit !== null, before = cave();
+  prevCaveOk();
+  if (editing) cave().reserve = before.reserve;
+  commit();
+};
+
+$("delCave").onclick = () => {
+  if (S.caves.length === 1) return alert("Il faut garder au moins une cave.");
+  if (!confirm("Supprimer " + cave().name + " ? Ses bouteilles iront dans la réserve de la première cave restante.")) return;
+  const [gone] = S.caves.splice(S.active, 1);
+  S.active = 0;
+  moving = null;
+  cave().reserve.push(...gone.slots.filter(Boolean), ...gone.reserve);
+  commit();
+};
+</script>
 </body>
 </html>
